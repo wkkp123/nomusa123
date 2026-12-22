@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>경영학 객관식 · 개념서 &amp; Anki 학습</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <span class="brand-icon">📘</span>
+          <div>
+            <div class="brand-title">경영학 객관식</div>
+            <div class="brand-sub">개념서 &amp; Anki 학습</div>
+          </div>
+        </div>
+        <button id="btn-close-sidebar" class="icon-btn mobile-only" aria-label="사이드바 닫기">✕</button>
+      </div>
+
+      <nav class="nav-main">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span>
+          <span>대시보드</span>
+        </button>
+        <button class="nav-item" data-view="concepts">
+          <span class="nav-icon">📖</span>
+          <span>개념서</span>
+          <span id="badge-topics" class="nav-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="anki">
+          <span class="nav-icon">🧠</span>
+          <span>Anki 문제풀이</span>
+          <span id="badge-due" class="nav-badge accent">0</span>
+        </button>
+        <button class="nav-item" data-view="bank">
+          <span class="nav-icon">🔍</span>
+          <span>문제은행 · 검색</span>
+          <span id="badge-questions" class="nav-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-section-title">목차 (PART / TOPIC)</div>
+      <div id="toc-tree" class="toc-tree"></div>
+
+      <div class="sidebar-footer">
+        <button id="btn-theme" class="btn-ghost small" title="테마 전환">🌙 다크 모드</button>
+        <button id="btn-backup" class="btn-ghost small" title="학습 기록 백업/복원">💾 백업</button>
+      </div>
+    </aside>
+
+    <!-- Mobile backdrop -->
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <header class="topbar">
+        <button id="btn-open-sidebar" class="icon-btn mobile-only" aria-label="메뉴 열기">☰</button>
+        <div id="topbar-title" class="topbar-title">대시보드</div>
+        <div class="topbar-actions">
+          <div class="quick-search-wrap">
+            <input id="quick-search" type="search" placeholder="개념·문제 빠른 검색 ( / )" />
+          </div>
+        </div>
+      </header>
+
+      <!-- VIEW: DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <div class="hero-card">
+          <div>
+            <h1>경영학 객관식 마스터</h1>
+            <p id="hero-subtitle">개념 정리부터 기출 객관식 Anki 간격 반복 학습까지 한 곳에서</p>
+          </div>
+          <div class="hero-actions">
+            <button id="btn-start-due" class="btn-primary">🧠 오늘의 복습 시작</button>
+            <button id="btn-start-wrong" class="btn-secondary">❌ 오답노트 풀기</button>
+          </div>
+        </div>
+
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">오늘 복습 예정</div>
+            <div id="stat-due" class="stat-value accent">0</div>
+            <div class="stat-sub">Anki SM-2 스케줄</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">학습 완료 / 전체</div>
+            <div id="stat-studied" class="stat-value">0 / 0</div>
+            <div id="stat-mastery" class="stat-sub">숙달률 0%</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">정답률</div>
+            <div id="stat-accuracy" class="stat-value good">-</div>
+            <div id="stat-attempts" class="stat-sub">총 0회 풀이</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">오답 · 북마크</div>
+            <div id="stat-wrong-bm" class="stat-value warn">0 · 0</div>
+            <div class="stat-sub">집중 복습 대상</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>PART별 학습 현황</h2>
+            <span class="muted">토픽을 클릭하면 개념서 또는 문제풀이로 바로 이동합니다</span>
+          </div>
+          <div id="dashboard-parts" class="parts-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: CONCEPTS -->
+      <section id="view-concepts" class="view">
+        <div class="concept-toolbar">
+          <select id="concept-topic-select" class="select-input"></select>
+          <div class="concept-toolbar-actions">
+            <button id="btn-prev-topic" class="btn-ghost">← 이전 토픽</button>
+            <button id="btn-next-topic" class="btn-ghost">다음 토픽 →</button>
+            <button id="btn-practice-topic" class="btn-primary">이 토픽 문제 풀기</button>
+          </div>
+        </div>
+        <article id="concept-article" class="concept-article"></article>
+      </section>
+
+      <!-- VIEW: ANKI QUIZ -->
+      <section id="view-anki" class="view">
+        <div class="anki-controls panel">
+          <div class="filter-row">
+            <select id="anki-part-filter" class="select-input"><option value="">전체 PART</option></select>
+            <select id="anki-topic-filter" class="select-input"><option value="">전체 TOPIC</option></select>
+            <select id="anki-exam-filter" class="select-input"><option value="">전체 시험</option></select>
+            <select id="anki-status-filter" class="select-input">
+              <option value="due">복습 예정 + 새 카드</option>
+              <option value="due_only">복습 예정만</option>
+              <option value="new">미학습 (새 카드)</option>
+              <option value="wrong">오답노트</option>
+              <option value="bookmarked">북마크</option>
+              <option value="all">전체 문제</option>
+            </select>
+            <select id="anki-order-filter" class="select-input">
+              <option value="seq">교재 순서</option>
+              <option value="random">랜덤 섞기</option>
+            </select>
+          </div>
+          <div class="anki-session-bar">
+            <div class="session-progress-wrap">
+              <span id="anki-progress-text" class="muted">0 / 0</span>
+              <div class="progress-bar"><div id="anki-progress-fill" class="progress-fill"></div></div>
+            </div>
+            <div class="session-toggles">
+              <label class="toggle-chip">
+                <input id="chk-hide-choices" type="checkbox" />
+                <span>보기 숨기기 (플래시카드)</span>
+              </label>
+              <button id="btn-open-concept-modal" class="btn-ghost small">📖 개념 보기</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="anki-stage" class="anki-stage"></div>
+      </section>
+
+      <!-- VIEW: QUESTION BANK & SEARCH -->
+      <section id="view-bank" class="view">
+        <div class="panel bank-controls">
+          <div class="filter-row">
+            <input id="bank-search" type="search" class="text-input grow" placeholder="키워드 검색 (개념, 문제, 보기, 해설, 기출연도...)" />
+            <select id="bank-part-filter" class="select-input"><option value="">전체 PART</option></select>
+            <select id="bank-exam-filter" class="select-input"><option value="">전체 시험</option></select>
+            <select id="bank-status-filter" class="select-input">
+              <option value="all">전체 상태</option>
+              <option value="wrong">오답만</option>
+              <option value="bookmarked">북마크만</option>
+              <option value="new">미학습만</option>
+            </select>
+          </div>
+          <div class="bank-meta">
+            <span id="bank-count" class="muted">0개 결과</span>
+            <button id="btn-practice-filtered" class="btn-primary small">현재 결과로 Anki 시작</button>
+          </div>
+        </div>
+        <div id="bank-list" class="bank-list"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Concept Quick Modal -->
+  <div id="concept-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog large">
+      <div class="modal-header">
+        <h3 id="concept-modal-title">개념 요약</h3>
+        <button id="btn-close-concept-modal" class="icon-btn">✕</button>
+      </div>
+      <div id="concept-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Backup / Restore Modal -->
+  <div id="backup-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3>학습 기록 백업 및 복원</h3>
+        <button id="btn-close-backup-modal" class="icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Anki 복습 일정, 정답 기록, 오답노트, 북마크는 브라우저에 자동 저장됩니다. 다른 기기로 옮기거나 백업하려면 JSON으로 내보내세요.</p>
+        <div class="backup-actions">
+          <button id="btn-export-progress" class="btn-primary">⬇️ 학습 기록 내보내기 (.json)</button>
+          <label class="btn-secondary file-btn">
+            ⬆️ 학습 기록 불러오기
+            <input id="input-import-progress" type="file" accept=".json" hidden />
+          </label>
+          <button id="btn-reset-progress" class="btn-danger">🗑️ 학습 기록 초기화</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
