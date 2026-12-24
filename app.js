@@ -198,9 +198,82 @@
     renderTOC();
     refreshAllBadges();
     renderDashboard();
+
+    // Restore last viewed tab, topic, search/filters, and scroll (separate key so userState is untouched)
+    const VIEW_STORAGE_KEY = 'mgmt_anki_view_v1';
+    let restoredView = null;
+    try {
+      const raw = localStorage.getItem(VIEW_STORAGE_KEY);
+      if (raw) {
+        restoredView = JSON.parse(raw);
+        if (restoredView.currentTopicId && TOPIC_MAP.has(restoredView.currentTopicId)) {
+          currentTopicId = restoredView.currentTopicId;
+        }
+        const qsEl = document.getElementById('quick-search');
+        const bsEl = document.getElementById('bank-search');
+        const bpEl = document.getElementById('bank-part-filter');
+        const beEl = document.getElementById('bank-exam-filter');
+        const bstatEl = document.getElementById('bank-status-filter');
+        if (qsEl && typeof restoredView.quickSearch === 'string') qsEl.value = restoredView.quickSearch;
+        if (bsEl && typeof restoredView.bankSearch === 'string') bsEl.value = restoredView.bankSearch;
+        if (bpEl && typeof restoredView.bankPart === 'string') bpEl.value = restoredView.bankPart;
+        if (beEl && typeof restoredView.bankExam === 'string') beEl.value = restoredView.bankExam;
+        if (bstatEl && typeof restoredView.bankStatus === 'string') bstatEl.value = restoredView.bankStatus;
+      }
+    } catch (e) {}
+
     if (currentTopicId) renderConcept(currentTopicId);
     rebuildAnkiDeck();
     renderBank();
+
+    if (restoredView && restoredView.currentView) {
+      switchView(restoredView.currentView);
+      const applySavedScroll = () => {
+        const mainEl = document.querySelector('.main-content, .content-area, main');
+        const sidebarEl = document.getElementById('sidebar');
+        if (mainEl && typeof restoredView.mainScroll === 'number') mainEl.scrollTop = restoredView.mainScroll;
+        if (sidebarEl && typeof restoredView.sidebarScroll === 'number') sidebarEl.scrollTop = restoredView.sidebarScroll;
+        if (typeof restoredView.winScroll === 'number' && restoredView.winScroll > 0) window.scrollTo(0, restoredView.winScroll);
+      };
+      requestAnimationFrame(() => {
+        applySavedScroll();
+        setTimeout(applySavedScroll, 100);
+      });
+    }
+
+    let viewSaveTimer = null;
+    const saveViewState = () => {
+      try {
+        const mainEl = document.querySelector('.main-content, .content-area, main');
+        const sidebarEl = document.getElementById('sidebar');
+        localStorage.setItem(VIEW_STORAGE_KEY, JSON.stringify({
+          currentView,
+          currentTopicId,
+          quickSearch: document.getElementById('quick-search')?.value || '',
+          bankSearch: document.getElementById('bank-search')?.value || '',
+          bankPart: document.getElementById('bank-part-filter')?.value || '',
+          bankExam: document.getElementById('bank-exam-filter')?.value || '',
+          bankStatus: document.getElementById('bank-status-filter')?.value || '',
+          mainScroll: mainEl ? mainEl.scrollTop : 0,
+          sidebarScroll: sidebarEl ? sidebarEl.scrollTop : 0,
+          winScroll: window.scrollY || 0,
+        }));
+      } catch (e) {}
+    };
+    const scheduleSaveViewState = () => {
+      clearTimeout(viewSaveTimer);
+      viewSaveTimer = setTimeout(saveViewState, 150);
+    };
+    const mainForPersist = document.querySelector('.main-content, .content-area, main');
+    if (mainForPersist) mainForPersist.addEventListener('scroll', scheduleSaveViewState, { passive: true });
+    const sidebarForPersist = document.getElementById('sidebar');
+    if (sidebarForPersist) sidebarForPersist.addEventListener('scroll', scheduleSaveViewState, { passive: true });
+    window.addEventListener('scroll', scheduleSaveViewState, { passive: true });
+    document.addEventListener('click', scheduleSaveViewState, { passive: true });
+    document.addEventListener('input', scheduleSaveViewState, { passive: true });
+    document.addEventListener('change', scheduleSaveViewState, { passive: true });
+    window.addEventListener('beforeunload', saveViewState);
+    window.addEventListener('pagehide', saveViewState);
   }
 
   function populateFilters() {
@@ -389,13 +462,86 @@
     `;
   }
 
+  function applySearchHighlights(rootEl, query) {
+    if (!rootEl) return;
+    rootEl.querySelectorAll('mark.search-hit').forEach(m => {
+      const parent = m.parentNode;
+      if (!parent) return;
+      while (m.firstChild) parent.insertBefore(m.firstChild, m);
+      parent.removeChild(m);
+      parent.normalize();
+    });
+
+    const q = (query || '').trim();
+    if (!q) return;
+
+    const tokens = Array.from(new Set(q.split(/\s+/).filter(Boolean)))
+      .sort((a, b) => b.length - a.length);
+    if (!tokens.length) return;
+
+    const escaped = tokens.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const regex = new RegExp(`(${escaped.join('|')})`, 'gi');
+
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        const p = node.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        if (p.closest('script, style, textarea, input, select, option, button, svg, mark.search-hit')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+
+    const textNodes = [];
+    let n;
+    while ((n = walker.nextNode())) textNodes.push(n);
+
+    for (const node of textNodes) {
+      const val = node.nodeValue;
+      regex.lastIndex = 0;
+      if (!regex.test(val)) continue;
+      regex.lastIndex = 0;
+
+      const frag = document.createDocumentFragment();
+      let lastIdx = 0;
+      let match;
+      while ((match = regex.exec(val)) !== null) {
+        if (match.index > lastIdx) {
+          frag.appendChild(document.createTextNode(val.slice(lastIdx, match.index)));
+        }
+        const mark = document.createElement('mark');
+        mark.className = 'search-hit';
+        mark.textContent = match[0];
+        frag.appendChild(mark);
+        lastIdx = match.index + match[0].length;
+        if (match[0].length === 0) break;
+      }
+      if (lastIdx < val.length) {
+        frag.appendChild(document.createTextNode(val.slice(lastIdx)));
+      }
+      if (node.parentNode) {
+        node.parentNode.replaceChild(frag, node);
+      }
+    }
+  }
+
+  function getActiveManagementQuery() {
+    const qs = (document.getElementById('quick-search')?.value || '').trim();
+    const bs = (document.getElementById('bank-search')?.value || '').trim();
+    return bs || qs;
+  }
+
   function renderConcept(topicId) {
     currentTopicId = topicId;
     const topic = TOPIC_MAP.get(topicId);
     const sel = document.getElementById('concept-topic-select');
     if (sel) sel.value = topicId;
 
-    document.getElementById('concept-article').innerHTML = buildConceptHTML(topic);
+    const articleEl = document.getElementById('concept-article');
+    articleEl.innerHTML = buildConceptHTML(topic);
+    applySearchHighlights(articleEl, getActiveManagementQuery());
 
     const qCount = DATA.questions.filter(q => q.topicId === topicId).length;
     document.getElementById('btn-practice-topic').textContent = `이 토픽 문제 풀기 (${qCount}문제)`;
@@ -726,6 +872,7 @@
         paintBankItems();
       };
     }
+    applySearchHighlights(container, document.getElementById('bank-search')?.value || '');
   }
 
   // Modals & Mobile Sidebar
@@ -851,6 +998,12 @@
 
     // Quick search in topbar
     const qs = document.getElementById('quick-search');
+    qs.addEventListener('input', () => {
+      if (currentView === 'concepts') {
+        const articleEl = document.getElementById('concept-article');
+        applySearchHighlights(articleEl, qs.value);
+      }
+    });
     qs.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         document.getElementById('bank-search').value = qs.value;
